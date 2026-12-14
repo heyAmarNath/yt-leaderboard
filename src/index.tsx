@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import { jsxRenderer } from "hono/jsx-renderer";
 import { APP_NAME } from "./app-name";
+import { CHANNELS } from "./catalog";
+import { ingest } from "./ingest";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -34,7 +36,15 @@ app.get("/health", (c) => c.json({ ok: true }));
 
 export default {
 	fetch: app.fetch,
-	scheduled(controller) {
-		console.log(`cron ${controller.cron} fired; ingest lands in Phase 2`);
+	scheduled(controller, env, ctx) {
+		ctx.waitUntil(
+			ingest({
+				db: env.DB,
+				apiKey: env.YOUTUBE_API_KEY,
+				fetch,
+				catalog: CHANNELS,
+				now: new Date(controller.scheduledTime),
+			}),
+		);
 	},
 } satisfies ExportedHandler<Env>;
