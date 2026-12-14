@@ -8,6 +8,16 @@
 	},
 	"triggers": {
 		"crons": ["0 3 * * *"]
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "yt-leaderboard",
+			"database_id": "a7b4bed4-eb28-481f-a1bc-5c2eb0c1b5b1",
+			"migrations_dir": "migrations"
+		}
+	],
+	"secrets": {
+		"required": ["YOUTUBE_API_KEY"]
 	}
-	// Phase 2 adds the D1 binding ("d1_databases") once the database exists.
 }

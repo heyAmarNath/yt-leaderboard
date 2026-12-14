@@ -9,7 +9,7 @@
 	"scripts": {
 		"dev": "wrangler dev",
 		"deploy": "wrangler deploy",
-		"cf-typegen": "wrangler types --env-file .dev.vars.example",
+		"cf-typegen": "wrangler types",
 		"resolve-handles": "node --env-file-if-exists=.dev.vars scripts/resolve-handles.ts",
 		"typecheck": "tsc",
 		"lint": "biome check .",
