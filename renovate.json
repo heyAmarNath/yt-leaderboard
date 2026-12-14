@@ -1,0 +1,23 @@
+{
+	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
+	"extends": ["config:recommended", ":semanticCommits"],
+	"schedule": ["before 6am on monday"],
+	"lockFileMaintenance": {
+		"enabled": true,
+		"schedule": ["before 6am on monday"]
+	},
+	"packageRules": [
+		{
+			"description": "One PR a week for all minor and patch updates.",
+			"matchUpdateTypes": ["minor", "patch"],
+			"groupName": "minor and patch updates"
+		},
+		{
+			"description": "Dev-dependency patches merge on their own once CI passes.",
+			"matchDepTypes": ["devDependencies"],
+			"matchUpdateTypes": ["patch"],
+			"groupName": "devDependency patches",
+			"automerge": true
+		}
+	]
+}
