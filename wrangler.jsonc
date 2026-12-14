@@ -1,0 +1,13 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "channel-leaderboard",
+	"main": "src/index.tsx",
+	"compatibility_date": "2026-12-08",
+	"observability": {
+		"enabled": true
+	},
+	"triggers": {
+		"crons": ["0 3 * * *"]
+	}
+	// Phase 2 adds the D1 binding ("d1_databases") once the database exists.
+}
