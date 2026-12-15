@@ -1,38 +1,44 @@
 import { Hono } from "hono";
-import { jsxRenderer } from "hono/jsx-renderer";
-import { APP_NAME } from "./app-name";
-import { CHANNELS } from "./catalog";
+import { CATEGORIES, CHANNELS } from "./catalog";
 import { ingest } from "./ingest";
+import { getLeaderboard, parseSort } from "./leaderboard";
+import { BoardPage, HomePage, NotFoundPage } from "./views";
+
+const PAGE_HEADERS = {
+	"Cache-Control": "public, max-age=300, s-maxage=3600",
+};
 
 const app = new Hono<{ Bindings: Env }>();
 
-app.use(
-	"/",
-	jsxRenderer(
-		({ children }) => (
-			<html lang="en">
-				<head>
-					<meta charset="utf-8" />
-					<meta name="viewport" content="width=device-width, initial-scale=1" />
-					<title>{APP_NAME}</title>
-				</head>
-				<body>{children}</body>
-			</html>
-		),
-		{ docType: true },
-	),
-);
+app.get("/", async (c) => {
+	const boards = await Promise.all(
+		CATEGORIES.map(async (category) => ({
+			category,
+			board: await getLeaderboard(c.env.DB, category.slug, "subscribers"),
+		})),
+	);
+	return c.html(<HomePage boards={boards} />, 200, PAGE_HEADERS);
+});
 
-app.get("/", (c) =>
-	c.render(
-		<main>
-			<h1>{APP_NAME}</h1>
-			<p>YouTube channels ranked by category. Coming soon.</p>
-		</main>,
-	),
-);
+app.get("/c/:category", async (c) => {
+	const category = CATEGORIES.find(
+		({ slug }) => slug === c.req.param("category"),
+	);
+	if (!category) {
+		return c.notFound();
+	}
+	const sort = parseSort(c.req.query("sort"));
+	const board = await getLeaderboard(c.env.DB, category.slug, sort.key);
+	return c.html(
+		<BoardPage category={category} sort={sort} board={board} />,
+		200,
+		PAGE_HEADERS,
+	);
+});
 
 app.get("/health", (c) => c.json({ ok: true }));
+
+app.notFound((c) => c.html(<NotFoundPage />, 404));
 
 export default {
 	fetch: app.fetch,
