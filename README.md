@@ -4,7 +4,7 @@
 
 Channel Leaderboard ranks YouTube channels by category, such as news, stand-up comedy, and music. It is a free hobby project that runs on Cloudflare's free tier.
 
-The app is in Phase 2. A daily job stores stats for 30 channels in D1. The home page is still a placeholder. See [Roadmap](#roadmap) for what comes next.
+The app is in Phase 3. A daily job stores stats for 30 channels in D1, and the site ranks the channels in each category by subscribers, views, and 7-day growth. See [Roadmap](#roadmap) for what comes next.
 
 ## Stack
 
@@ -52,19 +52,28 @@ To run the ingest while the dev server runs, request <http://localhost:8787/cdn-
 npx wrangler d1 execute DB --local --command "SELECT title, date, subscribers, views FROM channels JOIN snapshots USING (youtube_id)"
 ```
 
+The 7-day columns need a snapshot from 7 days before the latest one. To fill them without waiting a week, run the backfill after the first ingest.
+
+```sh
+npm run backfill-local
+```
+
+The script copies each channel's latest snapshot into the 9 days before it, with invented daily growth. It writes only to the local database, and it keeps any rows that already exist.
+
 ## Scripts
 
-| Script                    | What it does                                                                   |
-| ------------------------- | ------------------------------------------------------------------------------ |
-| `npm run dev`             | Starts the local dev server with `wrangler dev`.                               |
-| `npm run deploy`          | Deploys the Worker with `wrangler deploy`.                                     |
-| `npm run typecheck`       | Runs `tsc`.                                                                    |
-| `npm run lint`            | Runs `biome check`. It fails on lint errors and on unformatted files.          |
-| `npm run format`          | Runs `biome check --write` to format files and apply safe fixes.               |
-| `npm run test`            | Runs the Vitest suite in `workerd`.                                            |
-| `npm run check`           | Runs `typecheck`, `lint`, and `test`. CI runs this script.                     |
-| `npm run cf-typegen`      | Regenerates `worker-configuration.d.ts` from `wrangler.jsonc`.                 |
-| `npm run resolve-handles` | Prints catalog lines for YouTube handles. See [Add a channel](#add-a-channel). |
+| Script                    | What it does                                                                                    |
+| ------------------------- | ----------------------------------------------------------------------------------------------- |
+| `npm run dev`             | Starts the local dev server with `wrangler dev`.                                                |
+| `npm run deploy`          | Deploys the Worker with `wrangler deploy`.                                                      |
+| `npm run typecheck`       | Runs `tsc`.                                                                                     |
+| `npm run lint`            | Runs `biome check`. It fails on lint errors and on unformatted files.                           |
+| `npm run format`          | Runs `biome check --write` to format files and apply safe fixes.                                |
+| `npm run test`            | Runs the Vitest suite in `workerd`.                                                             |
+| `npm run check`           | Runs `typecheck`, `lint`, and `test`. CI runs this script.                                      |
+| `npm run cf-typegen`      | Regenerates `worker-configuration.d.ts` from `wrangler.jsonc`.                                  |
+| `npm run resolve-handles` | Prints catalog lines for YouTube handles. See [Add a channel](#add-a-channel).                  |
+| `npm run backfill-local`  | Adds 9 days of invented snapshots to the local database. See [Run it locally](#run-it-locally). |
 
 Run `npm run cf-typegen` after you change `wrangler.jsonc` or update `wrangler`. Commit the regenerated file. To add a secret, list its name under `secrets.required` in `wrangler.jsonc` and add it to `.dev.vars.example`.
 
@@ -96,6 +105,29 @@ The cron handler in `src/index.tsx` calls `ingest()` from `src/ingest.ts` once a
 3. In one D1 batch, it updates each channel row, writes the day's snapshot, and deletes channel rows that are no longer in the catalog.
 
 A second run on the same day replaces that day's snapshots instead of adding rows. If YouTube does not return a catalog channel, for example because the channel was deleted, the ingest logs its ID and skips it. If YouTube returns an error status, the run fails with the status and the API's error reason. The API key goes in the `X-Goog-Api-Key` header, so it never appears in a URL or a log.
+
+## Pages and ranking
+
+| Route           | Page                                                                                    |
+| --------------- | --------------------------------------------------------------------------------------- |
+| `/`             | Each category's top 3 channels by subscribers, and the date of the latest stats.        |
+| `/c/<category>` | The category's ranked table. `<category>` is a slug from `CATEGORIES`, such as `music`. |
+| `/health`       | `{"ok":true}`, for uptime checks.                                                       |
+
+`/c/<category>` takes a `sort` query parameter: `subscribers`, `views`, or `growth`. A missing or unknown `sort` ranks by subscribers. An unknown category, or any other unknown path, returns a 404 page.
+
+`getLeaderboard()` in `src/leaderboard.ts` builds a board with one D1 query. These rules decide what it returns.
+
+- A board lists the category's catalog channels that have a snapshot on the latest snapshot date. If YouTube skipped a channel on that date, the channel is missing from the board until a later ingest returns it.
+- The 7-day gain is the latest value minus the value on the date exactly 7 days earlier. If the channel has no snapshot on that date, the gain is unknown, and the page shows a dash.
+- `subscribers` ranks the most subscribers first. Channels that hide their count rank last.
+- `views` ranks the most total views first.
+- `growth` ranks the largest 7-day view gain first. Unknown gains rank last. Growth uses views because YouTube rounds subscriber counts to three significant figures, so a week of subscriber change is often 0.
+- Ties break by total views, then by channel ID.
+
+The pages show counts in compact form with three significant figures, such as `16.2M`. The exact count is in each number's tooltip. The `SORTS` list in `src/leaderboard.ts` holds each sort's key, tab label, and table caption. The pages are in `src/views.tsx`, and the number and date formatting is in `src/format.ts`.
+
+Pages send `Cache-Control: public, max-age=300, s-maxage=3600`, because the stats change once a day. Cloudflare does not cache a Worker's responses on its own, so each request that reaches the Worker still runs the query.
 
 ## Add a channel
 
@@ -165,5 +197,5 @@ npm run deploy
 
 1. **Scaffold.** A Worker with a placeholder page, health check, tests, CI, and deploys. Done.
 2. **Data.** A channel catalog in code, a D1 schema for channels and daily stats, and a daily cron job that pulls channel stats from the YouTube Data API. Done.
-3. **Ranking.** Score and rank channels within each category from the stored stats.
-4. **Leaderboard UI.** Server-rendered pages that list the top channels per category.
+3. **Leaderboard.** Server-rendered pages that rank the channels in each category by subscribers, views, and 7-day growth. Done.
+4. **Channel pages.** A page per channel with a growth chart, search, and Open Graph images.
