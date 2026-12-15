@@ -4,7 +4,9 @@ export const CATEGORIES = [
 	{ slug: "music", name: "Music" },
 ] as const;
 
-export type CategorySlug = (typeof CATEGORIES)[number]["slug"];
+export type Category = (typeof CATEGORIES)[number];
+
+export type CategorySlug = Category["slug"];
 
 export type CatalogChannel = {
 	youtubeId: string;
